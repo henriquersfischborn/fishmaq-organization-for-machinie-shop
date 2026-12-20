@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model  {
+id Int @id @default(autoincrement())
+codigo String?
+descricao String?
+preco Float?
+@@map("44&&6_10")
+}
+model referencias {
+  id      Int     @id @default(autoincrement())
+  nome    String  @unique
+  tabelas String?
+}
+
+model t1_10 {
+  id        Int     @id @default(autoincrement())
+  codigo    String?
+  descricao String?
+  preco     Float?
+}
+
+model t2_10 {
+  id        Int     @id @default(autoincrement())
+  codigo    String?
+  descricao String?
+  preco     Float?
+}

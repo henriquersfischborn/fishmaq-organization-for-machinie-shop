@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <link rel="stylesheet" href="../public/css/home.css">
+</head>
+<body>
+    <div class="style-topline"></div>
+    <div class="toHome pointer">
+        <img src="../public/imgs/arrow.png" alt="...">
+        <h1>Inicio</h1>
+    </div>
+    <div class="Interactivebtns">
+        <div class="Interactivebtn pointer disable" id="edit">
+            <img src="../public/imgs/editPrice.png" alt="" title="Selecione elementos para editar rapidamente seu preço">
+        </div>
+        <div class="Interactivebtn pointer disable" id="doc">
+            <img src="../public/imgs/doc.png" alt="" title="Selecione tabelas para criar PDF">
+        </div>
+        <div class="Interactivebtn trash pointer disable" title="Selecione elementos para deletar" id="trash">
+            <img src="../public/imgs/trashWhite.png" alt="">
+        </div>
+    </div>
+    <div class="body bodyTables">
+        <h4 id="titleReference" hidden></h4>
+        <h2 id="truelytitleReference"></h2>
+        <div id="addTable" class="pointer">
+            <div class="pointer">
+                <p>+</p>
+                <h3 id="oldText">Adicionar tabela</h3>
+            </div>
+            <p>+</p>
+        </div>
+
+        <div id="tables">
+
+        </div>
+        <div id="edit-price-div" class="unvisible">
+            <div id="pt01">
+                <h1 id="t1">Editar preço:</h1>
+                <h2 id="t2" class="pointer">+</h2>
+                <h2 id="t3" class="pointer">%</h2>
+            </div>
+            <div id="pt02">
+                <div id="pt02-2">
+                    <h2 id="t4" class="pointer">Aumentar</h2>
+                    <h2 id="t5" class="pointer">Reduzir</h2>
+                </div>
+                <input id="edit-price-input" id="t6" type="number" min="0" onkeydown="return event.key !== '-' && event.key !== 'e';">
+            </div>
+            <h2 id="t6" class="pointer">Aplicar</h2>
+        </div>
+    </div>
+
+    <script src="../public/js/getTables.js"></script>
+    <script src="../public/js/addTable.js"></script>
+    <script src="../public/js/addRow.js"></script>
+    <script src="../public/js/check.js"></script>
+    <script src="../public/js/interactiBtn.js"></script>
+    <script src="../public/js/delete.js"></script>
+    <script src="../public/js/editPrice.js"></script>
+    <script src="../public/js/doc.js"></script>
+    <script src="../public/js/editIndividual.js"></script>
+</body>
+</html>

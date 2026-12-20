@@ -1,0 +1,21 @@
+{
+  "name": "fishmaqsystem",
+  "version": "1.0.0",
+  "description": "FishmaqSystem",
+  "main": "app.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "Henrique",
+  "license": "ISC",
+  "dependencies": {
+    "@prisma/client": "^6.11.1",
+    "express": "^5.1.0",
+    "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "prisma": "^6.11.1"
+  }
+}

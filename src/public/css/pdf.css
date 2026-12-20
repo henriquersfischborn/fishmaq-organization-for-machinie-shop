@@ -1,0 +1,118 @@
+@font-face {
+    font-family: 'Open Sans';
+    src: url('../fonts/opensans/OpenSans-Bold.ttf') format('truetype');
+    font-weight: bold;
+}
+
+@font-face {
+    font-family: 'Open Sans';
+    src: url('../fonts/opensans/OpenSans-Regular.ttf') format('truetype');
+    font-style: normal;
+    font-weight: 500;
+}
+
+@page {
+    size: A4;
+    margin-top: 40px;
+    margin-bottom: 40px;
+}  
+
+:root {
+    --main-blue: #08113b;
+    --dark-blue: #030922;
+    --dark-gray: #2e2e2e;
+    --mid-dark-gray: #666666;
+    --background-light-gray: #fafafa;
+    --light-gray: #e6e6e6;
+    --light-gray-2: #d8d8d8;
+}
+
+div {
+    display: flex;
+}
+
+body {
+    margin: 0px;
+    font-family: 'Open Sans';
+    font-weight: bold;
+    color: var(--dark-gray);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+h1 {
+    margin: 0px;
+    padding: 0px;
+    font-size: 40pt;
+    color: var(--main-blue);
+    padding-bottom: 70px;
+}
+
+#tables {
+    width: 100%;
+    flex-direction: column;
+    row-gap: 40px;
+}
+
+.div-table {
+    flex-direction: column;
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+
+.title-table {
+    margin: 0px;
+    text-align: center;
+    width: 100%;
+    color: white;
+    background-color: var(--dark-blue);
+    padding: 5px 0px;
+    font-size: 20pt;
+}
+
+table {
+    border-collapse: collapse;
+    
+}
+
+th {
+    color: white;
+    background-color: var(--dark-blue);
+    border: solid 1px var(--dark-blue);
+    padding: 2px 9px;  
+    text-align: left;
+}
+
+td {
+    font-size: 14pt;
+    border: solid 1px var(--dark-gray);
+    min-height: 20px;
+    text-align: left;
+    padding: 2px 10px;   
+    word-wrap: break-word;     /* Para navegadores antigos */
+    overflow-wrap: break-word; /* Para compatibilidade moderna */
+    word-break: break-word;    /* Alternativa para quebra forçada */
+    white-space: normal;
+}
+
+tr {
+    page-break-inside: avoid;
+}
+
+.blue {
+    background-color: white;
+}
+
+.red {
+    background-color: var(--light-gray-2);
+}
+
+.th1 {
+    width: 20%;
+}
+
+.th3 {
+    width: 20%;
+}
+
