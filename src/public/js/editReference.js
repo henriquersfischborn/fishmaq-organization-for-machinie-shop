@@ -1,13 +1,15 @@
 function edit(body, ref) {
     console.log(ref)
-    
+
+    const nomeAtual = ref.innerText
+
     const input = document.createElement('input')
     input.className = 'input-add-row'
     input.type = 'text'
     input.value = ref.innerText
     input.style.height = '50%'
     input.style.width = '70%'
-    
+
     ref.parentElement.classList.add('blocked')
 
     body.replaceChild(input, ref)
@@ -15,11 +17,17 @@ function edit(body, ref) {
     input.focus()
 
     async function disfocus() {
-        await api.editReference(input.parentElement.firstChild.innerText, input.value)
-        
+        const res = await api.editReference(input.parentElement.firstChild.innerText, input.value)
+
+        if (!res.ok && res.motivo == 'duplicada') {
+            await api.alreadyExist()
+        }
+
         const h3 = document.createElement('h3')
         h3.className = 'name-reference'
-        h3.innerText = input.value
+        h3.innerText = res.ok ? input.value.trim() : nomeAtual
+
+        input.parentElement.classList.remove('blocked')
 
         body.replaceChild(h3, input)
     }
@@ -39,4 +47,3 @@ document.addEventListener('click', (event) => {
         edit(event.target.parentElement.parentElement, event.target.parentElement.parentElement.querySelector('.name-reference'))
     }
 })
-

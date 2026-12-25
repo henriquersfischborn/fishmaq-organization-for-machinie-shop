@@ -27,16 +27,18 @@ async function createPreviousRow(body, title) {
         })) {
             body.removeChild(tr1)
         } else {
-            const nameTable = `${document.querySelector('.input-add-row').parentElement.parentElement.parentElement.parentElement.firstChild.innerText}_${document.getElementById('titleReference').innerText}`
-            
-            if (datas[2]) {
-                datas[2] = datas[2].replace(',', '.')
-            }
+            const nomeTabela = title
+            const referenciaId = document.getElementById('titleReference').innerText
 
-            if (isNaN(datas[2])) {
-                await api.isNan() 
+            const precoTexto = String(datas[2]).trim()
+            const preco = precoTexto == ''
+                ? null
+                : Number(precoTexto.includes(',') ? precoTexto.replace(/\./g, '').replace(',', '.') : precoTexto)
+
+            if (preco !== null && Number.isNaN(preco)) {
+                await api.isNan()
             } else {
-                const newRow = await api.addRow(nameTable, datas)
+                const newRow = await api.addRow(referenciaId, nomeTabela, datas)
                 
                 newRow.forEach((el) => {
                     const tr = document.createElement('tr')

@@ -1,10 +1,7 @@
 function createTable(body, tables, text) {
-    let textTitle = text
+    // `text` já é o nome da tabela: o schema não usa mais o sufixo `_<refId>`.
+    const textTitle = text
     const textEls = tables[textTitle]
-
-    textTitle = textTitle.split('_')
-    textTitle.pop()
-    textTitle.join()
 
     const divTable = document.createElement('div')
     divTable.className = 'divTable'
@@ -114,7 +111,7 @@ async function getTableNow() {
 
     const body = document.getElementById('tables')
     
-    const tables = await api.getTables(String(reference[1]), String(reference[0])) 
+    const tables = await api.getTables(reference[0])
 
     
     

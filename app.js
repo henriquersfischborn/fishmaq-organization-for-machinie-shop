@@ -1,20 +1,111 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron')
-const {PrismaClient} = require('@prisma/client')
-const prisma = new PrismaClient
-const { exec } = require('child_process')
-const util = require('util')
-const path = require("node:path");
-const { table } = require('node:console')
-const execAsync = util.promisify(exec)
-const fs = require('fs')
-const { ref } = require('node:process')
+const { PrismaClient, Prisma } = require('@prisma/client')
+const path = require('node:path')
+const fs = require('node:fs')
 
-let tablesPDF = []
-
+let prisma = null
 
 let win
-let tableNow = ''
-let nameTableNow = ''
+
+// `--smoke` só inicializa o banco, grava o resultado e encerra. Serve para
+// conferir uma build empacotada sem abrir a janela.
+const MODO_SMOKE = process.argv.includes('--smoke')
+
+// Em desenvolvimento o banco é o do projeto. Empacotado, o diretório da
+// aplicação é somente leitura, então o banco vai para a pasta de dados do
+// usuário e é semeado com o modelo vazio que acompanha o build.
+function caminhoDoBanco () {
+  if (!app.isPackaged) {
+    return path.join(__dirname, 'prisma', 'database.sqlite')
+  }
+
+  const destino = path.join(app.getPath('userData'), 'database.sqlite')
+
+  if (!fs.existsSync(destino)) {
+    const modelo = path.join(process.resourcesPath, 'database.sqlite')
+
+    fs.mkdirSync(path.dirname(destino), { recursive: true })
+    fs.copyFileSync(modelo, destino)
+  }
+
+  return destino
+}
+
+function urlDoBanco () {
+  return 'file:' + caminhoDoBanco().replace(/\\/g, '/')
+}
+
+// Referência aberta na tela de tabelas: { id, nome }
+let referenciaAtual = { id: null, nome: '' }
+
+// Nomes das tabelas selecionadas para o PDF da referência atual.
+let tabelasPDF = []
+
+// Mapeia o rótulo da coluna (como aparece na tela) para o campo do banco.
+const CAMPOS = { 'preço': 'preco', 'descrição': 'descricao', 'código': 'codigo' }
+
+// Aceita "1.234,56" (pt-BR) e "1234.56".
+function parsePreco (valor) {
+  if (valor === null || valor === undefined) return null
+  if (typeof valor === 'number') return Number.isNaN(valor) ? null : valor
+
+  let texto = String(valor).trim()
+  if (texto === '') return null
+
+  texto = texto.includes(',')
+    ? texto.replace(/\./g, '').replace(',', '.')
+    : texto.replace(/,/g, '')
+
+  const numero = Number(texto)
+  return Number.isNaN(numero) ? null : numero
+}
+
+function parseId (valor) {
+  const numero = Number(valor)
+  return Number.isInteger(numero) ? numero : null
+}
+
+function paraListaDeIds (valores) {
+  if (!Array.isArray(valores)) return []
+  return valores.map(parseId).filter((id) => id !== null)
+}
+
+// Busca a tabela pelo nome dentro de uma referência. O par
+// (referenciaId, nome) é único no schema.
+function buscarTabela (referenciaId, nome) {
+  const id = parseId(referenciaId)
+  if (id === null) return Promise.resolve(null)
+
+  return prisma.tabela.findUnique({
+    where: { referenciaId_nome: { referenciaId: id, nome: String(nome) } },
+    select: { id: true }
+  })
+}
+
+function serializarLinha (linha) {
+  return {
+    id: linha.id,
+    codigo: linha.codigo,
+    descricao: linha.descricao,
+    preco: linha.preco
+  }
+}
+
+// Monta o `SET` da edição de preço em massa. `valor` vai sempre como
+// parâmetro; o único SQL fixo é a expressão aritmética. Mantém o piso em
+// zero que a interface já aplicava.
+function setPrecoEmMassa (valor, metodo, acao) {
+  if (metodo === '%') {
+    return acao === 'Aumentar'
+      ? Prisma.sql`preco = COALESCE(preco, 0) + ${valor} * COALESCE(preco, 0) / 100`
+      : Prisma.sql`preco = CASE WHEN COALESCE(preco, 0) - ${valor} * COALESCE(preco, 0) / 100 < 0 THEN 0 ELSE COALESCE(preco, 0) - ${valor} * COALESCE(preco, 0) / 100 END`
+  }
+
+  return acao === 'Aumentar'
+    ? Prisma.sql`preco = COALESCE(preco, 0) + ${valor}`
+    : Prisma.sql`preco = CASE WHEN COALESCE(preco, 0) - ${valor} < 0 THEN 0 ELSE COALESCE(preco, 0) - ${valor} END`
+}
+
 const createWindow = () => {
   win = new BrowserWindow({
     width: 800,
@@ -23,372 +114,272 @@ const createWindow = () => {
     frame: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
+      contextIsolation: true
     }
   })
 
   win.loadFile('./src/views/index.html')
 }
 
-app.whenReady().then(() => {
-  createWindow()
+app.whenReady().then(async () => {
+  prisma = new PrismaClient({ datasources: { db: { url: urlDoBanco() } } })
+
+  if (!MODO_SMOKE) createWindow()
+
+  // ---------------------------------------------------------------- PDF
 
   ipcMain.on('join-PDF', async () => {
-    const {filePath, canceled} = await dialog.showSaveDialog(win, {
+    const { filePath, canceled } = await dialog.showSaveDialog(win, {
       title: 'Salvar PDF',
       defaultPath: 'documento.pdf',
       filters: [{ name: 'PDF Files', extensions: ['pdf'] }]
     })
 
+    if (canceled || !filePath) return
+
     const pagePDF = new BrowserWindow({
       show: false,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-      },
+        contextIsolation: true
+      }
     })
 
     pagePDF.loadFile('./src/views/pdf.html')
 
-
     await pagePDF.webContents.once('did-finish-load', async () => {
       const pdfData = await pagePDF.webContents.printToPDF({ printBackground: true })
 
-      await fs.writeFileSync(filePath, pdfData)
+      fs.writeFileSync(filePath, pdfData)
 
       pagePDF.close()
     })
   })
 
-
-  ipcMain.on('edit-individual', async (event, value, table, id, type) => {
-    console.log('Coluna: ', type)
-    
-    let tvalue = value
-    let ttype
-    
-    if (type == 'preço') {
-      tvalue = Number(tvalue.replace(/\./g, '').replace(',', '.'))
-    }
-
-    if (type == 'preço') {
-      ttype = 'preco'
-
-      await prisma.$executeRawUnsafe(`
-        UPDATE "${table}" SET ${ttype} = ${tvalue} WHERE id = ${id}
-      `)
-    } else {
-      if (type == 'descrição') {
-        ttype = 'descricao'
-      } else {
-        ttype = 'codigo'
-      }
-      await prisma.$executeRawUnsafe(`
-        UPDATE "${table}" SET ${ttype} = '${tvalue}' WHERE id = ${id}
-      `)
-    }
-    
-    console.log(table)
-    console.log(ttype)
-    console.log(tvalue)
-    console.log(id)
-
-    
-  })
-
-  ipcMain.on('edit-tables', async (event, tables, value, method, action) => {
-    console.log(value, method, action)
-    console.log(tables)
-
-    for (const table of tables) {
-      
-      if (method == '+') {
-        if (action == 'Aumentar') {
-          await prisma.$executeRawUnsafe(`
-            UPDATE "${table}" SET preco = preco + ${Number(value)}  
-          `)
-        } else {
-          await prisma.$executeRawUnsafe(`
-            UPDATE "${table}"
-            SET preco = CASE
-                WHEN preco - ${Number(value)} < 0 THEN 0
-                ELSE preco - ${Number(value)}
-            END
-          `)
-        }
-      } else if (method == '%') {
-        if (action == 'Aumentar') {
-          await prisma.$executeRawUnsafe(`
-            UPDATE "${table}" SET preco = preco + ${Number(value)} * preco / 100  
-          `)
-        } else {
-          await prisma.$executeRawUnsafe(`
-            UPDATE "${table}"
-            SET preco = CASE
-                WHEN preco - ${Number(value)} * preco / 100 < 0 THEN 0
-                ELSE preco - ${Number(value)} * preco / 100
-            END
-          `)
-        }
-      }
-
-    }
-  })
-
-  ipcMain.on('delete-tables', async (event, tables) => {
-    console.log("tabelas: ", tables)
-    if (tables.length != 0) {
-      
-      const refs = tables[0].split('_').at(-1)
-      for (const el of tables) {
-        let i = el.split('_')
-        i.pop()
-        i = i.join()
-
-        let refTables = await prisma.$queryRawUnsafe(`
-          SELECT tabelas FROM referencias WHERE id = "${refs}"
-        `)
-
-        refTables = refTables[0].tabelas.split('/')
-        refTables.splice(refTables.indexOf(i), 1)
-        refTables = refTables.join('/')
-
-        
-        if (refTables.split('')[0] != '/') {
-          refTables = '/' + refTables
-        }
-
-        await prisma.$executeRawUnsafe(`
-          UPDATE referencias SET tabelas = "${refTables}" WHERE id = "${refs}"
-        `)
-        
-        await prisma.$executeRawUnsafe(`
-          DROP TABLE IF EXISTS "${el}"
-        `)
-      }
-    }
-    
-  })
-
-  ipcMain.handle('create-reference', async (event, name) => {
-    console.log(name)
-
-    const res = await prisma.referencias.create({
-      data: {
-        nome: name,
-        tabelas: ''
-      }
-    })
-
-    return res
-  })
-
-  ipcMain.on('delete-tables-ref', async (event, id) => {
-    let tables = await prisma.referencias.findFirst({
-      where: {
-        id: Number(id)
-      },
-      select: {
-        tabelas: true
-      }
-    })
-
-    tables = tables.tabelas.split('/').filter(el => el != '').map((el) => {
-      return el + '_' + id
-    })
-
-    console.log('Tableas: ', tables)
-
-    for (let i = 0 ; i < tables.length ; i++) {
-
-      await prisma.$executeRawUnsafe(`
-        DROP TABLE IF EXISTS "${tables[i]}"
-      `)
-
-    }
+  ipcMain.on('set-tablesPDF', (event, nomes) => {
+    tabelasPDF = Array.isArray(nomes) ? nomes.map(String) : []
   })
 
   ipcMain.handle('get-tables-PDF', async () => {
-    const objtabs = {}
-    
-    for (let i = 0 ; i < tablesPDF.length ; i++) {
-      const rows = await prisma.$queryRawUnsafe(`
-        SELECT * FROM "${tablesPDF[i]}" ORDER BY id ASC
-      `)
+    const referenciaId = referenciaAtual.id
 
-      objtabs[tablesPDF[i]] = rows
+    if (referenciaId === null || tabelasPDF.length === 0) return {}
+
+    const tabelas = await prisma.tabela.findMany({
+      where: { referenciaId, nome: { in: tabelasPDF } },
+      orderBy: { id: 'asc' },
+      include: { linhas: { orderBy: { id: 'asc' } } }
+    })
+
+    const objTabelas = {}
+    for (const tabela of tabelas) {
+      objTabelas[tabela.nome] = tabela.linhas.map(serializarLinha)
     }
 
-    return objtabs
+    return objTabelas
   })
+
+  // --------------------------------------------------------- Referências
 
   ipcMain.handle('get-references', async () => {
-    const references = await prisma.referencias.findMany() 
-
-    return references
+    return prisma.referencia.findMany({ orderBy: { id: 'asc' } })
   })
 
-  ipcMain.handle('add-row', async (event, table, data) => {
-    await prisma.$executeRawUnsafe(`
-      INSERT INTO "${table}" (codigo, descricao, preco) VALUES ('${data[0]}', '${data[1]}', '${data[2]}')  
-    `)
-
-    const res = await prisma.$queryRawUnsafe(`
-      SELECT * FROM "${table}" ORDER BY id DESC LIMIT 1
-    `)
-
-    return res
+  ipcMain.handle('create-reference', async (event, nome) => {
+    return prisma.referencia.create({ data: { nome: String(nome) } })
   })
 
-  ipcMain.on('edit-reference', async (event, id, name) => {
-    await prisma.referencias.update({
-      where: {
-        id: Number(id)
-      },
-      data: {
-        nome: name
-      }
-    })
+  ipcMain.handle('edit-reference', async (event, id, nome) => {
+    const referenciaId = parseId(id)
+    const novoNome = String(nome ?? '').trim()
+
+    if (referenciaId === null || novoNome === '') {
+      return { ok: false, motivo: 'invalido' }
+    }
+
+    try {
+      await prisma.referencia.update({
+        where: { id: referenciaId },
+        data: { nome: novoNome }
+      })
+      return { ok: true }
+    } catch (erro) {
+      if (erro.code === 'P2002') return { ok: false, motivo: 'duplicada' }
+      throw erro
+    }
   })
 
-  ipcMain.on('contain-bar', async() => {
-    dialog.showMessageBox({
-        type: 'warning',
-        message: 'Por favor não use o caractere "/" no nome da sua tabela...',
-        buttons: ['Ok']
-    })
+  // As tabelas e linhas da referência saem junto por ON DELETE CASCADE.
+  ipcMain.handle('delete-reference', async (event, id) => {
+    const referenciaId = parseId(id)
+    if (referenciaId === null) return { ok: false }
+
+    await prisma.referencia.delete({ where: { id: referenciaId } })
+    return { ok: true }
   })
 
-  ipcMain.on('already-exist', async() => {
-    dialog.showMessageBox({
-        type: 'warning',
-        message: 'Esta referência já existe...',
-        buttons: ['Ok']
-    })
-  })
+  // ------------------------------------------------------------ Tabelas
 
-  ipcMain.handle('confirm', async() => {
-    const res = dialog.showMessageBox({
-        type: 'question',
-        message: 'Deletar esta referência irá deletar todas tabelas referentes a ela...',
-        buttons: ['Continuar', 'Cancelar']
-    })
-
-    return res
-  })
-
-  ipcMain.on('delete-reference', async (event, id) => {
-    await prisma.referencias.delete({
-      where: {
-        id: Number(id)
-      }
-    })
-  })
-
-  ipcMain.on('set-tablesPDF', (event, tabs) => {
-    console.log('TabelasPDF: ', tabs)
-    tablesPDF = tabs
-  })
-
-  ipcMain.on('join-tables', async (event, table, name) => {
-    tableNow = table
-    nameTableNow = name
+  ipcMain.on('join-tables', (event, id, nome) => {
+    referenciaAtual = { id: parseId(id), nome: String(nome) }
 
     win.loadFile('./src/views/tables.html')
   })
 
-  ipcMain.handle('get-tables', async (event, reference, id) => {
-    const objTables = {}
-    
-    console.log(reference)
+  ipcMain.handle('get-table', () => {
+    return [referenciaAtual.id, referenciaAtual.nome]
+  })
 
-    let tables = await prisma.referencias.findFirst({
-      where: {
-        nome: reference
-      },
-      select: {
-        tabelas: true
+  // Devolve { nomeDaTabela: [linhas] } para a referência informada.
+  ipcMain.handle('get-tables', async (event, referenciaId) => {
+    const id = parseId(referenciaId)
+    if (id === null) return {}
+
+    const tabelas = await prisma.tabela.findMany({
+      where: { referenciaId: id },
+      orderBy: { id: 'asc' },
+      include: { linhas: { orderBy: { id: 'asc' } } }
+    })
+
+    const objTabelas = {}
+    for (const tabela of tabelas) {
+      objTabelas[tabela.nome] = tabela.linhas.map(serializarLinha)
+    }
+
+    return objTabelas
+  })
+
+  ipcMain.handle('add-table', async (event, nome, referenciaId) => {
+    const nomeTabela = String(nome ?? '').trim()
+    const id = parseId(referenciaId)
+
+    if (nomeTabela === '') return { ok: false, motivo: 'sem-nome' }
+    if (id === null) return { ok: false, motivo: 'sem-referencia' }
+
+    try {
+      await prisma.tabela.create({
+        data: { nome: nomeTabela, referenciaId: id }
+      })
+      return { ok: true }
+    } catch (erro) {
+      if (erro.code === 'P2002') return { ok: false, motivo: 'duplicada' }
+      throw erro
+    }
+  })
+
+  ipcMain.handle('delete-tables', async (event, referenciaId, nomes) => {
+    const id = parseId(referenciaId)
+    if (id === null || !Array.isArray(nomes) || nomes.length === 0) {
+      return { ok: false }
+    }
+
+    // As linhas caem junto por ON DELETE CASCADE.
+    const { count } = await prisma.tabela.deleteMany({
+      where: { referenciaId: id, nome: { in: nomes.map(String) } }
+    })
+
+    return { ok: true, removidas: count }
+  })
+
+  // ------------------------------------------------------------- Linhas
+
+  ipcMain.handle('add-row', async (event, referenciaId, nomeTabela, dados) => {
+    const tabela = await buscarTabela(referenciaId, nomeTabela)
+    if (!tabela) return []
+
+    const [codigo = '', descricao = '', preco = ''] = dados ?? []
+
+    const linha = await prisma.linha.create({
+      data: {
+        tabelaId: tabela.id,
+        codigo: codigo === '' ? null : String(codigo),
+        descricao: descricao === '' ? null : String(descricao),
+        preco: parsePreco(preco)
       }
     })
 
-    tables = tables.tabelas.split('/').filter((el) => el != '')
-    
-    for (let i = 0; i < tables.length; i++) {
-      const nameTable = `${tables[i]}_${id}`
-      
-      const elements = await prisma.$queryRawUnsafe(`
-        SELECT * FROM "${nameTable}"
-      `)
-
-      objTables[nameTable] = elements
-    }
-    
-    return objTables
+    return [serializarLinha(linha)]
   })
 
-  ipcMain.handle('get-table', () => {
-    const x = []
-    x.push(tableNow)
-    x.push(nameTableNow)
-    
-    return x
+  ipcMain.handle('edit-individual', async (event, valor, referenciaId, nomeTabela, linhaId, tipo) => {
+    const tabela = await buscarTabela(referenciaId, nomeTabela)
+    const id = parseId(linhaId)
+
+    if (!tabela || id === null) return { ok: false }
+
+    const campo = CAMPOS[tipo] ?? 'codigo'
+    const dados = campo === 'preco'
+      ? { preco: parsePreco(valor) }
+      : { [campo]: valor === '' ? null : String(valor) }
+
+    // O `tabelaId` no filtro garante que a linha pertence à tabela aberta.
+    const { count } = await prisma.linha.updateMany({
+      where: { id, tabelaId: tabela.id },
+      data: dados
+    })
+
+    return { ok: count > 0 }
   })
 
-  ipcMain.on('go-to-home', () => {
-    win.loadFile('./src/views/index.html')
+  // Aplica o ajuste de preço em todas as linhas das tabelas selecionadas.
+  ipcMain.handle('edit-tables', async (event, referenciaId, nomes, valor, metodo, acao) => {
+    const id = parseId(referenciaId)
+    const numero = parsePreco(valor) ?? 0
+
+    if (id === null || !Array.isArray(nomes) || nomes.length === 0) return { ok: false }
+
+    const tabelas = await prisma.tabela.findMany({
+      where: { referenciaId: id, nome: { in: nomes.map(String) } },
+      select: { id: true }
+    })
+
+    if (tabelas.length === 0) return { ok: true, linha: 0 }
+
+    const tabelaIds = tabelas.map((tabela) => tabela.id)
+    const set = setPrecoEmMassa(numero, metodo, acao)
+
+    const afetadas = await prisma.$executeRaw(
+      Prisma.sql`UPDATE "linhas" SET ${set} WHERE "tabelaId" IN (${Prisma.join(tabelaIds)})`
+    )
+
+    return { ok: true, linhas: afetadas }
   })
 
-  ipcMain.on('edit-rows', async (event, rows, value, method, action) => {
-    console.log('nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn')
-    const keys = Object.keys(rows)
+  // Aplica o ajuste de preço apenas nas linhas selecionadas.
+  ipcMain.handle('edit-rows', async (event, linhasPorTabela, valor, metodo, acao) => {
+    const ids = []
 
-    for (let i = 0 ; i < keys.length ; i++) {
-
-      console.log('tabela: ', keys[i])
-      console.log('dados: ', rows[keys[i]])
-      
-      for (let j = 0 ; j < rows[keys[i]].length ; j++) {
-
-        const id = rows[keys[i]][j]
-        console.log('id:', id)
-
-        //UPDATE referencias SET tabelas = "${refTables}" WHERE id = "${refs}"
-        if (method == '+') {
-          if (action == 'Aumentar') {
-            await prisma.$executeRawUnsafe(`
-                UPDATE "${keys[i]}" SET preco = ${Number(value)} + preco WHERE id = ${id}
-            `)
-          } else {
-            await prisma.$executeRawUnsafe(`
-              UPDATE "${keys[i]}"
-              SET preco = CASE
-                  WHEN preco - ${Number(value)} < 0 THEN 0
-                  ELSE preco - ${Number(value)}
-              END WHERE id = ${id}
-            `)
-          }
-        } else if (method == '%') {
-          if (action == 'Aumentar') {
-            await prisma.$executeRawUnsafe(`
-              UPDATE "${keys[i]}" SET preco = preco + ${Number(value)} * preco / 100 WHERE id = ${id}
-            `)
-          } else {
-            await prisma.$executeRawUnsafe(`
-              UPDATE "${keys[i]}"
-              SET preco = CASE
-                  WHEN preco - ${Number(value)} * preco / 100 < 0 THEN 0
-                  ELSE preco - ${Number(value)} * preco / 100
-              END WHERE id = ${id}
-            `)
-          }
-        }
-
-      }
-
+    for (const nomes of Object.values(linhasPorTabela ?? {})) {
+      ids.push(...paraListaDeIds(nomes))
     }
 
+    if (ids.length === 0) return { ok: true, linhas: 0 }
 
+    const numero = parsePreco(valor) ?? 0
+    const set = setPrecoEmMassa(numero, metodo, acao)
+
+    const afetadas = await prisma.$executeRaw(
+      Prisma.sql`UPDATE "linhas" SET ${set} WHERE "id" IN (${Prisma.join(ids)})`
+    )
+
+    return { ok: true, linhas: afetadas }
   })
+
+  ipcMain.handle('delete-rows', async (event, linhasPorTabela) => {
+    const ids = []
+
+    for (const nomes of Object.values(linhasPorTabela ?? {})) {
+      ids.push(...paraListaDeIds(nomes))
+    }
+
+    if (ids.length === 0) return { ok: true, removidas: 0 }
+
+    const { count } = await prisma.linha.deleteMany({ where: { id: { in: ids } } })
+
+    return { ok: true, removidas: count }
+  })
+
+  // ------------------------------------------------------------ Avisos
 
   ipcMain.on('is-nan', async () => {
     dialog.showMessageBox({
@@ -398,112 +389,84 @@ app.whenReady().then(() => {
     })
   })
 
-  ipcMain.on('delete-rows', async (event, rows) => {
-    const keys = Object.keys(rows)
+  ipcMain.on('already-exist', async () => {
+    dialog.showMessageBox({
+      type: 'warning',
+      message: 'Esta referência já existe...',
+      buttons: ['Ok']
+    })
+  })
 
-    
-    if (keys.length > 0) {
-      for (let i = 0 ; i < keys.length ; i++) {
-        const table = keys[i]   
-        console.log(table)
+  ipcMain.on('tabela-existente', async () => {
+    dialog.showMessageBox({
+      type: 'warning',
+      message: 'Esta tabela já existe...',
+      buttons: ['Ok']
+    })
+  })
 
-        for (let x = 0 ; x < rows[table].length ; x++) {
-          
-          const id = rows[table][x]
-          
-          const query = `
-            DELETE FROM "${table}" WHERE id = ${id}
-          `
+  ipcMain.on('tabela-sem-nome', async () => {
+    dialog.showMessageBox({
+      type: 'warning',
+      message: 'A tabela precisa ter um nome...',
+      buttons: ['Ok']
+    })
+  })
 
-          await prisma.$executeRawUnsafe(query)
+  ipcMain.handle('confirm', async () => {
+    return dialog.showMessageBox({
+      type: 'question',
+      message: 'Deletar esta referência irá deletar todas tabelas referentes a ela...',
+      buttons: ['Continuar', 'Cancelar']
+    })
+  })
+
+  // ------------------------------------------------------------ Navegação
+
+  ipcMain.on('go-to-home', () => {
+    win.loadFile('./src/views/index.html')
+  })
+
+  if (MODO_SMOKE) {
+    const linhas = [`banco: ${caminhoDoBanco()}`]
+
+    try {
+      linhas.push(`referencias: ${await prisma.referencia.count()}`)
+      linhas.push(`tabelas: ${await prisma.tabela.count()}`)
+      linhas.push(`linhas: ${await prisma.linha.count()}`)
+
+      // Carrega a tela inicial numa janela oculta, com os handlers já
+      // registrados, para conferir os caminhos e a ponte do preload.
+      const janela = new BrowserWindow({
+        show: false,
+        webPreferences: {
+          preload: path.join(__dirname, 'preload.js'),
+          contextIsolation: true
         }
-      }
+      })
+
+      await janela.loadFile('./src/views/index.html')
+
+      const titulo = await janela.webContents.executeJavaScript('document.title')
+      const apiOk = await janela.webContents.executeJavaScript(
+        'typeof window.api === "object" && typeof window.api.getReferences === "function"'
+      )
+
+      linhas.push(`tela: ${titulo}`)
+      linhas.push(`preload: ${apiOk ? 'ok' : 'AUSENTE'}`)
+
+      janela.destroy()
+      linhas.push('OK')
+    } catch (erro) {
+      linhas.push(`ERRO: ${erro.message}`)
     }
-  })
 
-  ipcMain.on('add-table', async (event, name, reference, id) => {
-    console.log('dddddd', reference)
-    
-    if (name == '') {
-      dialog.showMessageBox({
-        type: 'warning',
-        message: 'A tabela precisa ter um nome...',
-        buttons: ['Ok']
-      })
-    }else if(name.split('/').length > 1) {
-      dialog.showMessageBox({
-        type: 'warning',
-        message: 'Por favor não use o caractere "/" no nome da sua tabela...',
-        buttons: ['Ok']
-      })
-    } else {
-      let tables = (await prisma.referencias.findFirst({
-        where: {
-          nome: reference
-        }, 
-        select: {
-          tabelas: true
-        }
-      }))
+    fs.writeFileSync(path.join(process.cwd(), 'fishmaq-smoke.txt'), linhas.join('\n'))
 
-      const data = `${tables.tabelas}/${name}`
-      
-      async function editRef() {    
-        await prisma.referencias.update({
-          where: {
-            nome: reference
-          }, 
-          data: {
-            tabelas: data
-          }
-        })
-      }
-
-      if (tables.tabelas != null) {
-        tables = tables.tabelas.split('/')
-        
-        if (tables.indexOf(name) != -1) {
-          dialog.showMessageBox({
-            type: 'warning',
-            message: 'Esta tabela já existe...',
-            buttons: ['Ok']
-          })
-        } else {
-          editRef()
-          const res = await prisma.$executeRawUnsafe(`
-            CREATE TABLE IF NOT EXISTS "${name}_${id}" (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              codigo TEXT,
-              descricao TEXT,
-              preco REAL
-            );
-          `)
-
-          await execAsync('npx prisma db pull --force')
-        }
-      } else {
-        editRef()
-        const res = await prisma.$executeRawUnsafe(`
-          CREATE TABLE IF NOT EXISTS "${name}_${id}" (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            codigo TEXT,
-            descricao TEXT,
-            preco REAL
-          );
-        `).then(() => {
-          console.log('deu')
-        })
-        
-        await execAsync('npx prisma db pull --force')
-        
-
-        
-          
-      }
-        
-     }
-  })
-
+    await prisma.$disconnect()
+    app.exit(0)
+    return
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -512,12 +475,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', async () => {
   if (process.platform !== 'darwin') {
-    await prisma.$disconnect()
+    if (prisma) await prisma.$disconnect()
     app.quit()
   }
 })
-
-//edit-rows
-// delete-tables
-
-//create-reference

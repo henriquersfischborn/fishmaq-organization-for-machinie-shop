@@ -1,3 +1,9 @@
 node_modules
 # Keep environment variables out of version control
 .env
+# Backup gerado por `npm run db:setup` ao migrar o banco antigo
+prisma/*.legacy-backup-*
+# Saídas de build
+dist/
+build/
+fishmaq-smoke.txt

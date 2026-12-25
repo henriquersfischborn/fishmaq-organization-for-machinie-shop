@@ -11,9 +11,7 @@ async function x() {
 
     
     for (let i = 0 ; i < keys.length ; i++) {
-        let txtTitle = keys[i].split('_')
-        txtTitle.pop()
-        txtTitle = txtTitle.join()
+        const txtTitle = keys[i]
 
         const divTable = document.createElement('div')
         divTable.className = 'div-table'

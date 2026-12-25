@@ -7,29 +7,38 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model  {
-id Int @id @default(autoincrement())
-codigo String?
-descricao String?
-preco Float?
-@@map("44&&6_10")
-}
-model referencias {
-  id      Int     @id @default(autoincrement())
-  nome    String  @unique
-  tabelas String?
+/// Uma referência (catálogo/cliente) que agrupa várias tabelas de preço.
+model Referencia {
+  id      Int      @id @default(autoincrement())
+  nome    String   @unique
+  tabelas Tabela[]
+
+  @@map("referencias")
 }
 
-model t1_10 {
+/// Uma tabela de preços pertencente a uma referência.
+model Tabela {
+  id           Int        @id @default(autoincrement())
+  nome         String
+  referenciaId Int
+  referencia   Referencia @relation(fields: [referenciaId], references: [id], onDelete: Cascade)
+  linhas       Linha[]
+
+  @@unique([referenciaId, nome])
+  @@index([referenciaId])
+  @@map("tabelas")
+}
+
+/// Uma linha (código / descrição / preço) de uma tabela.
+/// Ordenada por `id`, que preserva a ordem de inserção.
+model Linha {
   id        Int     @id @default(autoincrement())
+  tabelaId  Int
+  tabela    Tabela  @relation(fields: [tabelaId], references: [id], onDelete: Cascade)
   codigo    String?
   descricao String?
   preco     Float?
-}
 
-model t2_10 {
-  id        Int     @id @default(autoincrement())
-  codigo    String?
-  descricao String?
-  preco     Float?
+  @@index([tabelaId])
+  @@map("linhas")
 }

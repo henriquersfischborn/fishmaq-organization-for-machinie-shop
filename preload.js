@@ -1,90 +1,49 @@
-const {contextBridge, ipcRenderer} = require('electron')
+const { contextBridge, ipcRenderer } = require('electron')
 
+// O par (referenciaId, nome) identifica uma tabela; a linha é identificada
+// pelo seu id. Nada aqui depende de nomes de tabelas físicas no SQLite.
 contextBridge.exposeInMainWorld('api', {
-    getReferences: () => {
-        const references = ipcRenderer.invoke('get-references')
-        return references
-    },
-    joinTables: async (table, name) => {
-        
-        ipcRenderer.send('join-tables', table, name)
-    },
-    receiveTable: async () => {
-        const table = await ipcRenderer.invoke('get-table')
-        return table
-    },
-    goToHome: () => {
-        ipcRenderer.send('go-to-home')
-    },
-    addTable: (name, reference, id) => {
-        ipcRenderer.send('add-table', name, reference, id)
-    },
-    getTables: async (reference, id) => {
-        const tables = await ipcRenderer.invoke('get-tables', reference, id)
-        return tables
-    },
-    addRow: async (table, data) => {
-        const res = await ipcRenderer.invoke('add-row', table, data)
-        console.log(res)
-        return res
-    },
-    isNan: async () => {
-        ipcRenderer.send('is-nan')
-    },
-    createPDF: async (tables)=> {
-        ipcRenderer.send('set-tablesPDF', tables)
+    // ------------------------------------------------------- Referências
+    getReferences: () => ipcRenderer.invoke('get-references'),
+    createReference: (nome) => ipcRenderer.invoke('create-reference', nome),
+    editReference: (id, nome) => ipcRenderer.invoke('edit-reference', id, nome),
+    // Remove a referência e, por ON DELETE CASCADE, suas tabelas e linhas.
+    deleteReference: (id) => ipcRenderer.invoke('delete-reference', id),
 
+    // ----------------------------------------------------------- Navegação
+    joinTables: (id, nome) => ipcRenderer.send('join-tables', id, nome),
+    receiveTable: () => ipcRenderer.invoke('get-table'),
+    goToHome: () => ipcRenderer.send('go-to-home'),
+
+    // ------------------------------------------------------------ Tabelas
+    getTables: (referenciaId) => ipcRenderer.invoke('get-tables', referenciaId),
+    addTable: (nome, referenciaId) => ipcRenderer.invoke('add-table', nome, referenciaId),
+    deleteTables: (referenciaId, nomes) => ipcRenderer.invoke('delete-tables', referenciaId, nomes),
+
+    // ------------------------------------------------------------- Linhas
+    addRow: (referenciaId, nomeTabela, dados) => ipcRenderer.invoke('add-row', referenciaId, nomeTabela, dados),
+    editIndividual: (valor, referenciaId, nomeTabela, linhaId, tipo) => {
+        return ipcRenderer.invoke('edit-individual', valor, referenciaId, nomeTabela, linhaId, tipo)
+    },
+    editTables: (referenciaId, nomes, valor, metodo, acao) => {
+        return ipcRenderer.invoke('edit-tables', referenciaId, nomes, valor, metodo, acao)
+    },
+    editRows: (linhasPorTabela, valor, metodo, acao) => {
+        return ipcRenderer.invoke('edit-rows', linhasPorTabela, valor, metodo, acao)
+    },
+    deleteRows: (linhasPorTabela) => ipcRenderer.invoke('delete-rows', linhasPorTabela),
+
+    // ---------------------------------------------------------------- PDF
+    createPDF: (nomes) => {
+        ipcRenderer.send('set-tablesPDF', nomes)
         ipcRenderer.send('join-PDF')
     },
-    getTablesPDF: async () => {
-        const tables = await ipcRenderer.invoke('get-tables-PDF')
-        return tables
-    },
-    deleteTables: async (tables) => {
-        await ipcRenderer.send('delete-tables', tables)
-    },
-    deleteRows: async (rows) => {
-        await ipcRenderer.send('delete-rows', rows)
-    },
-    editTables: async (tables, value, method, action) => {
-        await ipcRenderer.send('edit-tables', tables, value, method, action)
-    },
-    
-    editRows: async (rows, value, method, action) => {
-        await ipcRenderer.send('edit-rows', rows, value, method, action)
-    },
-    editIndividual: (value, table, id, type) => {
-        ipcRenderer.send('edit-individual', value, table, id, type)
-    },
-    warning: () => {
-        ipcRenderer.send('warning')
-    },
-    editPriceIndividual: () => {
+    getTablesPDF: () => ipcRenderer.invoke('get-tables-PDF'),
 
-    },
-    createReference: (name) => {
-        const ref = ipcRenderer.invoke('create-reference', name)
-        return ref
-    },
-    containBar: () => {
-        ipcRenderer.send('contain-bar')
-    },
-    alreadyExist: () => {
-        ipcRenderer.send('already-exist')
-    },
-    editReference: (id, name) => {
-        ipcRenderer.send('edit-reference', id, name)
-    },
-    confirm: async () => {
-        const res = await ipcRenderer.invoke('confirm')
-        return res
-    },
-    deleteReference: (id) => {
-        ipcRenderer.send('delete-reference', id)
-    },
-    deleteTablesRef: (id) => {
-        ipcRenderer.send('delete-tables-ref', id)
-    }
+    // ------------------------------------------------------------- Avisos
+    isNan: () => ipcRenderer.send('is-nan'),
+    alreadyExist: () => ipcRenderer.send('already-exist'),
+    tabelaExistente: () => ipcRenderer.send('tabela-existente'),
+    tabelaSemNome: () => ipcRenderer.send('tabela-sem-nome'),
+    confirm: () => ipcRenderer.invoke('confirm')
 })
-
-//get-table

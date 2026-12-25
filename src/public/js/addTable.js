@@ -18,24 +18,27 @@ async function writeTable() {
 
     async function i(event) {
         if (event.key == 'Enter') {
-            await api.addTable(event.target.value, document.getElementById('truelytitleReference').innerText, document.getElementById('titleReference').innerText)
-            
-            const body = document.getElementById('tables')
-            const obj = {}
-            obj[`${event.target.value}_${document.getElementById('titleReference').innerText}`] = []
-            
-            const x = Array.from(document.querySelectorAll('.titleTable')).map((el) => {
-                return el.innerText
-            })
+            const nome = event.target.value.trim()
 
-            
-            if (x.indexOf(event.target.value) == -1 && !(event.target.value == '') && !(event.target.value.split('/').length > 1)) {
-                createTable(body, obj, `${event.target.value}_${document.getElementById('titleReference').innerText}`)
+            if (nome == '') {
+                await api.tabelaSemNome()
+            } else {
+                const referenciaId = document.getElementById('titleReference').innerText
+                const res = await api.addTable(nome, referenciaId)
+
+                if (res.ok) {
+                    const body = document.getElementById('tables')
+                    const obj = {}
+                    obj[nome] = []
+
+                    createTable(body, obj, nome)
+                } else if (res.motivo == 'duplicada') {
+                    await api.tabelaExistente()
+                }
             }
-            
 
             event.target.blur()
-        }   
+        }
     }
     
     input.removeEventListener('keydown', i)

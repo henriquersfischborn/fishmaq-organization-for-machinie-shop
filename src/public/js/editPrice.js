@@ -30,11 +30,12 @@ async function aply() {
         document.getElementById('edit-price-div').classList.add('unvisible')
 
 
-        await api.editTables(tablesEdit, value, method, action)
         const ref = document.getElementById('titleReference').innerText
-        
+
+        await api.editTables(ref, tablesEdit, value, method, action)
+
         const x = Array.from(document.querySelectorAll('.titleTable')).filter((el2) => {
-            if (tablesEdit.indexOf(el2.innerText + '_' + ref) != -1) {
+            if (tablesEdit.indexOf(el2.innerText) != -1) {
                 return true
             }
         })
@@ -101,13 +102,9 @@ async function aply() {
         const rows = []
 
         keys.forEach((el) => {
-            let y = el.split('_')
-            y.pop()
-            y.join()
-            
             tables.push(
                 Array.from(Array.from(document.querySelectorAll('.titleTable')).filter((el2) => {
-                    if (el2.innerText == y) {
+                    if (el2.innerText == el) {
                         return true
                     }
                 })[0].parentElement.lastChild.querySelectorAll('.thid')).filter((el2) => {

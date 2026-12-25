@@ -19,20 +19,21 @@ function replaceIndividual(th) {
         } else {
 
             const id = event.target.parentElement.parentElement.firstChild.innerText
-            
-            const table = event.target.parentElement.parentElement.parentElement.parentElement.firstChild.innerText + '_' + document.getElementById('titleReference').innerText
-            
+
+            const referenciaId = document.getElementById('titleReference').innerText
+            const table = event.target.parentElement.parentElement.parentElement.parentElement.firstChild.innerText
+
             const x = Array.from(event.target.parentElement.parentElement.querySelectorAll('th')).indexOf(event.target.parentElement)
-            
+
             const type = event.target.parentElement.parentElement.parentElement.firstChild.querySelectorAll('td')[x-1].innerText
-            
+
             if (type == 'preço' && isNaN(Number(event.target.value.replace(/\./g, '').replace(',', '.')))) {
                 inBlur = true
                 await api.isNan()
                 input.focus()
             } else {
-    
-                await api.editIndividual(event.target.value, table, id, type)
+
+                await api.editIndividual(event.target.value, referenciaId, table, id, type)
     
                 input.removeEventListener('blur', disfocus)
                 th.removeChild(input)
@@ -63,7 +64,7 @@ function replaceIndividual(th) {
     
                     const titleBlank = th.parentElement.parentElement.parentElement.querySelector('.titleTable').innerText
     
-                    const x = titleBlank + '_' + document.getElementById('titleReference').innerText
+                    const x = titleBlank
     
                     const objForDelete = {
                         [x]: [String(idBlank)]

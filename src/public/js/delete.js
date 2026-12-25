@@ -6,10 +6,10 @@ async function deleteItens(tables, rows) {
     const ref = document.getElementById('titleReference').innerText
     const body = document.getElementById('tables')
 
-    await api.deleteTables(tables)
+    await api.deleteTables(ref, tables)
 
     h3 = h3.filter((el) => {
-        if (tables.indexOf(el.innerText + '_' + ref) != -1) {
+        if (tables.indexOf(el.innerText) != -1) {
             return true
         }
     })
@@ -24,9 +24,7 @@ async function deleteItens(tables, rows) {
 
     if (keys.length > 0) {
       for (let i = 0 ; i < keys.length ; i++) {
-        let ttable = keys[i].split('_') 
-        ttable.pop()
-        ttable = ttable.join()
+        const ttable = keys[i]
 
         let table = Array.from(document.querySelectorAll('.titleTable')).filter((el) => {
             if (el.innerText == ttable) {
@@ -37,9 +35,9 @@ async function deleteItens(tables, rows) {
         
         
 
-        for (let x = 0 ; x < rows[ttable + '_' + ref].length ; x++) {
-          
-          const id = rows[ttable + '_' + ref][x]
+        for (let x = 0 ; x < rows[ttable].length ; x++) {
+
+          const id = rows[ttable][x]
           
           
           

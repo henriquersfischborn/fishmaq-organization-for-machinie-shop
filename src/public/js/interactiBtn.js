@@ -22,15 +22,14 @@ function visibility (event) {
 }
 
 function action(act) {
-    const ref = document.getElementById('titleReference').innerText
     const tds = Array.from(document.getElementById('tables').querySelectorAll('.tdinput'))
-    
+
     const tables = tds.filter((el) => {
         if (el.firstChild.checked) {
             return el
         }
     }).map((el) => {
-        return el.parentElement.parentElement.parentElement.firstChild.innerText + '_' + document.getElementById('titleReference').innerText
+        return el.parentElement.parentElement.parentElement.firstChild.innerText
     })
 
     const tdsN = tds.filter((el) => {
@@ -59,7 +58,7 @@ function action(act) {
                 return el2
             }
         }).forEach((el2) => [
-            (rowsIds[(el.parentElement.parentElement.parentElement.querySelector('.titleTable').innerText) + '_' + ref]??= []).push(el2.parentElement.firstChild.innerText)
+            (rowsIds[(el.parentElement.parentElement.parentElement.querySelector('.titleTable').innerText)]??= []).push(el2.parentElement.firstChild.innerText)
         ])
     })
 

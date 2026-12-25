@@ -9,39 +9,34 @@ async function writeReference() {
     input.type = 'text'
     input.id = 'nameNewTable'
 
-    async function disfocus() {      
+    async function disfocus() {
         if (inBlur) {
             inBlur = false
         } else {
-            if (input.value.split('').indexOf('/') != -1) {
-                inBlur = true
-                await api.containBar()
-    
-                input.focus()
+            const nome = input.value.trim()
+
+            if (
+                Array.from(document.querySelectorAll('.name-reference')).map((el) => {
+                    return el.innerText
+                }).indexOf(nome) != -1
+            ) {
+                await api.alreadyExist()
             } else {
-                if (
-                    Array.from(document.querySelectorAll('.name-reference')).map((el) => {
-                        return el.innerText
-                    }).indexOf(input.value) != -1
-                ) {
-                    await api.alreadyExist()
-                } else {
-                    if (input.value.trim() != '') {
-                        const ref = await api.createReference(input.value)
-    
-                        console.log(ref)
-    
-                        createReference(document.getElementById('references'), ref)
-                    }
-        
-                    const tt = document.createElement('h3')
-                    tt.innerText = 'Adicionar referência'
-                    tt.id = 'oldText'
-                    document.getElementById('add-reference').firstElementChild.replaceChild(tt, input)
+                if (nome != '') {
+                    const ref = await api.createReference(nome)
+
+                    console.log(ref)
+
+                    createReference(document.getElementById('references'), ref)
                 }
+
+                const tt = document.createElement('h3')
+                tt.innerText = 'Adicionar referência'
+                tt.id = 'oldText'
+                document.getElementById('add-reference').firstElementChild.replaceChild(tt, input)
             }
         }
-        
+
     }
 
     input.removeEventListener('blur', disfocus)
