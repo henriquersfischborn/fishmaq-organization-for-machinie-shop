@@ -5,21 +5,21 @@
 
 # Fishmaq — Organização de tabelas de preço
 
-**Aplicativo desktop desenvolvido para a Fishmaq Comercial organizar os catálogos de preço de cada cliente, ajustar valores em lote e gerar a lista final em PDF para impressão.**
+**Aplicativo desktop desenvolvido para a Fishmaq Comercial organizar os catálogos de seus produtos e seus preço, ajustar valores em lote e gerar a lista final em PDF para impressão.**
 
-Antes, cada tabela de preço era mantida e recalculada manualmente. Ajustar preços item a item é lento e fácil de errar — basta um valor digitado no lugar errado para a lista inteira sair comprometida. O Fishmaq concentra os catálogos em um banco local, aplica reajustes de forma consistente e produz a lista pronta para imprimir em poucos cliques.
+Antes, cada tabela de preço era mantida e recalculada manualmente. Este processo de ajuste de preços item a item se mostrava lento e trabalhoso. O Fishmaq concentra os catálogos em um banco local, aplica reajustes de forma consistente e produz a lista pronta para imprimir em poucos cliques.
 
 ## Sobre o projeto
 
-Uma loja de peças de máquina trabalha com listas de preço diferentes para cada cliente. Cada **referência** (um cliente ou catálogo) tem as suas próprias **tabelas** — peças, serviços, linha de reposição — e cada tabela é uma lista de **linhas** com código, descrição e preço.
+Uma loja de peças de máquina trabalha com listas de preço diferentes para cada produto e modelo. Cada **referência** (divisão geral de um produto, por exemplo: Porcas, pafusos e etc) tem as suas próprias **tabelas** (modelos de subdivisões de cada produto) e cada tabela é uma lista de **linhas** com código, descrição e preço (modelos específico de cada tipo de peça).
 
 O que dá trabalho nesse modelo não é cadastrar, é **reajustar**: quando o fornecedor aumenta 8% ou quando um cliente renegocia um valor fixo, é preciso recalcular dezenas de linhas sem deixar nada escapar. O sistema foi construído em torno disso:
 
-- o reajuste é uma operação de primeira classe — por tabela inteira ou só pelas linhas marcadas, em valor fixo ou percentual, aumentando ou reduzindo;
+- o reajuste é realizado por tabela inteira ou só pelas linhas marcadas, em valor fixo ou percentual, aumentando ou reduzindo;
 - a edição célula a célula continua disponível para o caso pontual, com duplo clique direto na tabela;
-- a saída é o papel: seleciona-se as tabelas e o PDF é gerado no formato de impressão A4, com cabeçalho da empresa e linhas zebradas.
+- a saída é o papel: seleciona-se as tabelas e o PDF é gerado no formato de impressão A4.
 
-Tudo roda offline, em uma única janela, sobre um arquivo SQLite local — sem servidor, sem login, sem dependência de internet.
+Tudo roda offline, em uma única janela, sobre um arquivo SQLite local.
 
 ## Funcionalidades
 
@@ -64,43 +64,16 @@ Tudo roda offline, em uma única janela, sobre um arquivo SQLite local — sem s
 | SQLite | Banco de dados local em um único arquivo, sem servidor |
 | Prisma 6 | Modelagem, migrações versionadas e acesso ao banco |
 
-## Banco de dados
 
-Três tabelas, com exclusão em cascata de cima para baixo:
-
-```
-referencias  ──<  tabelas  ──<  linhas
-   (nome)        (nome)      (codigo, descricao, preco)
-```
-
-Nenhuma tabela do SQLite é criada em tempo de execução: criar uma tabela na interface é um `INSERT`, e o schema evolui apenas por migração versionada.
-
-Para alterar o schema, edite `prisma/schema.prisma` e gere a migração:
-
-```bash
-npx prisma migrate dev --name <descricao>
-```
-
-## Como rodar
-
-```bash
-npm install
-cp .env.example .env     # no Windows: copy .env.example .env
-npm run db:setup         # aplica as migrações (e migra um banco do modelo antigo, se existir)
-npm start
-```
-
-O `db:setup` é idempotente: em um banco já atualizado, apenas aplica migrações pendentes. Ao migrar um banco antigo, ele guarda uma cópia em `prisma/database.sqlite.legacy-backup-*` antes de qualquer alteração.
-
-```bash
-npm test                 # verifica o schema contra um banco temporário
-```
 
 ## Autor
 
 **Henrique da Rosa Fischborn** — desenvolvedor do projeto.
 
+
+- E-mail: [henriquersfischborn@gmail.com](mailto:henriquersfischborn@gmail.com)
 - GitHub: [@henriquersfischborn](https://github.com/henriquersfischborn)
+- Instagram: [@cxararangua](https://instagram.com/cxararangua)
 
 <!--
 ## Demonstração
